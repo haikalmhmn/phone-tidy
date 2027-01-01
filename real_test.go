@@ -1,8 +1,12 @@
 package main
 
 import (
+	"fmt"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -96,7 +100,7 @@ func TestRealAndroid(t *testing.T) {
 	}
 
 	start, icons, named, drawer, bytes := time.Now(), 0, 0, 0, 0
-	seen := map[string]bool{}
+	seen, looks := map[string]bool{}, []string{}
 	err := readFaces(serial, func(f Face) {
 		seen[f.Pkg] = true
 		bytes += len(f.PNG)
@@ -109,11 +113,30 @@ func TestRealAndroid(t *testing.T) {
 		if f.Drawer {
 			drawer++
 		}
-		if dir := os.Getenv("PHONETIDY_ICONS"); dir != "" && f.Drawer {
-			os.WriteFile(filepath.Join(dir, f.Pkg+".png"), f.PNG, 0o644)
+		if f.Drawer { // a real picture, not an empty square
+			im, err := png.Decode(strings.NewReader(string(f.PNG)))
+			if err != nil {
+				t.Errorf("%s (%s): %v", f.Label, f.Pkg, err)
+				return
+			}
+			colours, solid := map[color.Color]bool{}, 0
+			for y := range im.Bounds().Dy() {
+				for x := range im.Bounds().Dx() {
+					c := im.At(x, y)
+					colours[c] = true
+					if _, _, _, a := c.RGBA(); a > 0x8000 {
+						solid++
+					}
+				}
+			}
+			looks = append(looks, fmt.Sprintf("%s: %d colours, %d%% filled", f.Label, len(colours), 100*solid/(96*96)))
+			if len(colours) < 5 || solid < 96*96/10 {
+				t.Errorf("%s has an empty icon", f.Label)
+			}
 		}
 	})
 	t.Logf("icons: %d apps, %d icons, %d names, %d in the drawer, %d KB in %v, error %v", len(seen), icons, named, drawer, bytes/1000, time.Since(start), err)
+	t.Log(strings.Join(looks, "; "))
 	if err != nil || icons < 30 || drawer < 5 {
 		if out, e := adb(time.Minute, "-s", serial, "push", filepath.Join(dataDir(), "icons.jar"), "/data/local/tmp/t.jar"); e != nil {
 			t.Log(out)

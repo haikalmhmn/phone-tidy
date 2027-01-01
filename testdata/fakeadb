@@ -49,6 +49,7 @@ elif a[2] == "pull":
         if has("nopull"): print("adb: error: failed to stat remote object"); sys.exit(1)
         open(a[4], "w").write("APK " + a[3])
     print("1 file pulled")
+elif a[2] == "push" and a[4].startswith("/data/local/tmp/"): print("1 file pushed")
 elif a[2] == "push":
     os.makedirs(os.path.dirname(real(a[4])), exist_ok=True); shutil.copy2(a[3], real(a[4])); print("1 file pushed")
 elif a[2] in ("install", "install-multiple"):
@@ -57,6 +58,15 @@ elif a[2] in ("install", "install-multiple"):
     if not m: print("Failure [INSTALL_PARSE_FAILED_NOT_APK]"); sys.exit(1)
     st[m[1]] = "on"; save(); print("Success")
 elif a[2] == "exec-out":
+    if "app_process" in a[3]:
+        import struct
+        o = sys.stdout.buffer; o.write(b"PTICONS1")
+        names = json.load(open(P("icons/names.json"))) if has("icons/names.json") else {}
+        for p in {**SYS, **USR}:
+            png = open(P(f"icons/{p}.png"), "rb").read() if has(f"icons/{p}.png") else b""
+            for s in (p, names.get(p, p)): b = s.encode(); o.write(struct.pack(">i", len(b)) + b)
+            o.write(bytes([1 if p in names else 0]) + struct.pack(">i", len(png)) + png)
+        o.write(struct.pack(">i", -1)); sys.exit()
     if "screencap" in a[3]: sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\nfake")
     elif has("notar"): pass
     else: storage(a[3])
@@ -64,6 +74,7 @@ elif a[2] == "shell":
     c = a[3]
     props = {"ro.product.manufacturer": "samsung", "ro.product.model": "SM-A546E", "ro.build.version.release": "15", "ro.build.version.sdk": open(P("sdk")).read() if has("sdk") else "35", "ro.build.version.security_patch": "2026-10-01", "ro.serialno": "R5CT10ABCDE"}
     if c.startswith("getprop"): print(props.get(c.split()[1], ""))
+    elif c.startswith("rm -f /data/local/tmp/"): pass
     elif c.startswith("df"): print("Filesystem      1K-blocks     Used Available Use% Mounted on\n/dev/block/dm-49 113246208 98000000  " + ("15815136" if has("trimmed") else "15115136") + "  87% /data")
     elif c.startswith(("cd /sdcard", "sha256sum", "rm ")): storage(c)
     elif "meminfo" in c: print("MemTotal:        7654321 kB\nMemFree:          200000 kB\nMemAvailable:    2900000 kB")
