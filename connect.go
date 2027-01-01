@@ -90,14 +90,13 @@ func (a *app) connectAfterPair(pairAddr string) error {
 // works connects to a port found by searching. adb also says "connected" to ports that belong to something
 // else, so only a phone that is ready counts.
 func (a *app) works(addr string) bool {
-	if connect(addr) != nil {
-		return false
-	}
-	for range 8 {
-		if a.known(addr) == nil {
-			return true
+	if connect(addr) == nil {
+		for range 8 {
+			if a.known(addr) == nil {
+				return true
+			}
+			time.Sleep(400 * time.Millisecond)
 		}
-		time.Sleep(400 * time.Millisecond)
 	}
 	adb(5*time.Second, "disconnect", addr)
 	return false
