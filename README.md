@@ -15,7 +15,7 @@ Settings and the undo list are in `%LOCALAPPDATA%\PhoneTidy`. Use at your own ri
 
 ## Building
 
-`go test .` needs Python 3 and toybox. Push a tag such as `v1.0.1` to test, build and publish a release.
+`go test .` needs Python 3 and toybox. Raise the number in `VERSION` on `main` to test, build and publish a release.
 
 ## Licence
 
