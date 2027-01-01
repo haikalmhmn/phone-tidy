@@ -3,10 +3,12 @@ package main
 import (
 	"archive/tar"
 	"context"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"os/exec"
@@ -499,12 +501,23 @@ func (a *app) moveToPC(j *Job, serial string, p *Phone, f RFile) (string, error)
 	}
 	j.say("Checking the copy")
 	local := v.abs(v.man.Files[f.Path].Local)
-	sum, err := fileSum(local)
-	if err != nil {
-		return "", err
+	same := false
+	for _, x := range []struct {
+		cmd string
+		h   hash.Hash
+	}{{"sha256sum ", sha256.New()}, {"sha1sum ", sha1.New()}} { // Android 7 and older lack the first
+		out, err := adbCtx(j.ctx, 10*time.Minute, "-s", serial, "shell", x.cmd+quote(sdcard+f.Path))
+		if err != nil {
+			continue
+		}
+		sum, err := fileSum(local, x.h)
+		if err != nil {
+			return "", err
+		}
+		same = strings.HasPrefix(strings.TrimPrefix(strings.TrimSpace(out), `\`), sum)
+		break
 	}
-	out, err := adbCtx(j.ctx, 10*time.Minute, "-s", serial, "shell", "sha256sum "+quote(sdcard+f.Path))
-	if err != nil || !strings.HasPrefix(strings.TrimPrefix(strings.TrimSpace(out), `\`), sum) {
+	if !same {
 		return "", errText("the phone's copy was kept, because the two copies could not be proven identical")
 	}
 	if _, err := shell(serial, "rm "+quote(sdcard+f.Path)); err != nil {
@@ -513,13 +526,12 @@ func (a *app) moveToPC(j *Job, serial string, p *Phone, f RFile) (string, error)
 	return "Moved to " + local, nil
 }
 
-func fileSum(p string) (string, error) {
+func fileSum(p string, h hash.Hash) (string, error) {
 	f, err := os.Open(p)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
 	}

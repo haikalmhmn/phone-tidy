@@ -87,7 +87,7 @@ func clearCaches(serial string) (int64, error) {
 		return f
 	}
 	before := free()
-	out, err := adb(3*time.Minute, "-s", serial, "shell", "pm trim-caches 999999999999999")
+	out, err := adb(3*time.Minute, "-s", serial, "shell", "pm trim-caches 4096G")
 	if err != nil {
 		return 0, err
 	}
