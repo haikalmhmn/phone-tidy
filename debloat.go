@@ -1,6 +1,8 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -253,7 +255,9 @@ func pullAPKs(serial string, paths []string, dir string) ([]string, error) {
 	for _, x := range paths {
 		dst := filepath.Join(dir, safeName(x[strings.LastIndex(x, "/")+1:]))
 		if _, err := adb(10*time.Minute, "-s", serial, "pull", x, dst); err != nil {
-			return nil, err
+			if catAPK(serial, x, dst) != nil {
+				return nil, err
+			}
 		}
 		if st, err := os.Stat(dst); err != nil || st.Size() == 0 {
 			return nil, errText("the saved installer is empty")
@@ -261,6 +265,18 @@ func pullAPKs(serial string, paths []string, dir string) ([]string, error) {
 		res = append(res, dst)
 	}
 	return res, nil
+}
+
+// catAPK is for phones such as Android 7, where pull can't see installed apps but the shell can.
+func catAPK(serial, path, dst string) error {
+	b, err := adbBytes(10*time.Minute, "-s", serial, "exec-out", "cat "+quote(path))
+	if err != nil {
+		return err
+	}
+	if _, err := zip.NewReader(bytes.NewReader(b), int64(len(b))); err != nil { // cut off, or an error message
+		return err
+	}
+	return os.WriteFile(dst, b, 0o644)
 }
 
 func installFiles(serial, user string, files []string) (string, error) {
