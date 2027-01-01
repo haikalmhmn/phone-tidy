@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -59,6 +60,10 @@ func (a *app) more(api func(string, handler)) {
 		})
 	}
 	on("phone", func(_ string, p *Phone, _ map[string]string) (any, error) { return p, nil })
+	on("icons", func(s string, p *Phone, in map[string]string) (any, error) {
+		n, _ := strconv.Atoi(in["from"])
+		return a.loadFaces(s, p.ID).from(n), nil
+	})
 	on("change", func(s string, p *Phone, in map[string]string) (any, error) {
 		return ok, p.change(s, in["pkg"], in["action"], in["risky"] == "yes")
 	})

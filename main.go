@@ -44,6 +44,7 @@ type app struct {
 	hw       map[string]string // adb serial to hardware serial
 	phones   map[string]*Phone // last reading, by adb serial
 	files    map[string][]RFile
+	icons    map[string]*faces // by phone
 	job      *Job
 	quit     func() // closes the listener before a restart
 }
@@ -113,7 +114,7 @@ func alive(host string) bool {
 
 func newApp(host string) *app {
 	return &app{token: randHex(16), host: host, lastSeen: time.Now(), hw: map[string]string{},
-		phones: map[string]*Phone{}, files: map[string][]RFile{}}
+		phones: map[string]*Phone{}, files: map[string][]RFile{}, icons: map[string]*faces{}}
 }
 
 func (a *app) routes() http.Handler {

@@ -95,6 +95,38 @@ func TestRealAndroid(t *testing.T) {
 		}
 	}
 
+	start, icons, named, drawer, bytes := time.Now(), 0, 0, 0, 0
+	seen := map[string]bool{}
+	err := readFaces(serial, func(f Face) {
+		seen[f.Pkg] = true
+		bytes += len(f.PNG)
+		if len(f.PNG) > 0 {
+			icons++
+		}
+		if f.Label != f.Pkg {
+			named++
+		}
+		if f.Drawer {
+			drawer++
+		}
+		if dir := os.Getenv("PHONETIDY_ICONS"); dir != "" && f.Drawer {
+			os.WriteFile(filepath.Join(dir, f.Pkg+".png"), f.PNG, 0o644)
+		}
+	})
+	t.Logf("icons: %d apps, %d icons, %d names, %d in the drawer, %d KB in %v, error %v", len(seen), icons, named, drawer, bytes/1000, time.Since(start), err)
+	if err != nil || icons < 30 || drawer < 5 {
+		if out, e := adb(time.Minute, "-s", serial, "push", filepath.Join(dataDir(), "icons.jar"), "/data/local/tmp/t.jar"); e != nil {
+			t.Log(out)
+		}
+		out, _ := adb(time.Minute, "-s", serial, "shell", "CLASSPATH=/data/local/tmp/t.jar app_process / Icons 2>&1 >/dev/null | head -60")
+		t.Error("icons are missing", out)
+	}
+	for _, x := range read().Apps {
+		if !seen[x.Pkg] {
+			t.Log("no icon entry for", x.Pkg)
+		}
+	}
+
 	src := t.TempDir()
 	names := []string{"DCIM/it's $HOME.jpg", "DCIM/cuti 北京 🏖.jpg", "Download/plain file.pdf"}
 	for i := range 30 {

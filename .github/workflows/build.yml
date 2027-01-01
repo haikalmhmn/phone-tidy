@@ -34,7 +34,10 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: false
-          script: PHONETIDY_REAL=emulator-5554 PHONETIDY_APK=/tmp/app.apk PHONETIDY_APK_ID=org.fdroid.fdroid /tmp/real.test -test.run RealAndroid -test.v
+          script: mkdir -p /tmp/icons; PHONETIDY_ICONS=/tmp/icons PHONETIDY_REAL=emulator-5554 PHONETIDY_APK=/tmp/app.apk PHONETIDY_APK_ID=org.fdroid.fdroid /tmp/real.test -test.run RealAndroid -test.v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "icons-${{ matrix.api }}", path: /tmp/icons}
   windows:
     runs-on: windows-latest
     steps:
