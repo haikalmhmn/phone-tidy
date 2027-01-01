@@ -1,0 +1,86 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: stable}
+      - run: sudo apt-get update -q && sudo apt-get install -yq toybox
+      - run: go vet . && go test .
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 30, 34, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: stable}
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          curl -fsSL -o /tmp/app.apk https://f-droid.org/F-Droid.apk
+          go test -c -o /tmp/real.test .
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: false
+          script: PHONETIDY_REAL=emulator-5554 PHONETIDY_APK=/tmp/app.apk PHONETIDY_APK_ID=org.fdroid.fdroid /tmp/real.test -test.run RealAndroid -test.v
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: stable}
+      - run: go test -run "SelfUpdate|Versions|Unzip|Devices|DF|Suggested|Outsiders" -v .
+      - name: Build
+        shell: bash
+        run: |
+          v=0.0.0; [[ "$GITHUB_REF" == refs/tags/v* ]] && v="${GITHUB_REF_NAME#v}"
+          go build -trimpath -ldflags "-H windowsgui -s -w -X main.version=$v" -o PhoneTidy.exe .
+      - name: Run the finished program on Windows
+        shell: pwsh
+        run: |
+          $env:PHONETIDY_PORT = "8799"; $env:PHONETIDY_NO_BROWSER = "1"
+          Start-Process .\PhoneTidy.exe
+          Start-Sleep 4
+          $page = (Invoke-WebRequest http://127.0.0.1:8799 -UseBasicParsing).Content
+          if ($page -notmatch 'const T="([0-9a-f]{32})"') { throw "no page" }
+          $h = @{"X-Token" = $Matches[1]}
+          function Api($p, $b = "{}") { Invoke-RestMethod "http://127.0.0.1:8799/api/$p" -Method Post -Headers $h -Body $b -TimeoutSec 300 }
+          Api install | Out-Null
+          $s = Api state; $s | ConvertTo-Json
+          if (-not $s.adb) { throw "adb was not set up" }
+          if ($s.warning) { throw $s.warning }
+          if (-not (Api qr).png) { throw "no QR code" }
+          Api set-place (@{dir = "$env:TEMP\Phone backups"} | ConvertTo-Json) | Out-Null
+          Api places | ConvertTo-Json
+          Get-ChildItem "$env:LOCALAPPDATA\PhoneTidy"
+          Stop-Process -Name PhoneTidy
+          Stop-Process -Name adb -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        with: {name: PhoneTidy, path: PhoneTidy.exe}
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: PhoneTidy}
+      - run: |
+          zip PhoneTidy.zip PhoneTidy.exe
+          gh release create "$GITHUB_REF_NAME" PhoneTidy.exe PhoneTidy.zip --repo "$GITHUB_REPOSITORY" --title "Phone Tidy ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

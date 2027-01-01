@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Stands in for adb plus a phone whose state lives in $FAKE_DIR. Every call is logged to calls.log.
+Storage commands run for real through toybox, the same tool set Android ships."""
+import json, os, re, shutil, subprocess, sys
+d = os.environ["FAKE_DIR"]; a = sys.argv[1:]
+open(d + "/calls.log", "a").write(" ".join(a) + "\n")
+P = lambda f: d + "/" + f
+has = lambda f: os.path.exists(P(f))
+def touch(f): open(P(f), "w").close()
+WIFI = "adb-R5CT10ABCDE-x1Y2z3._adb-tls-connect._tcp"
+SYS = {"com.google.android.youtube": 310, "com.samsung.android.bixby.agent": 420, "com.facebook.appmanager": 12, "com.facebook.services": 30, "com.android.systemui": 190, "com.sec.android.app.sbrowser": 260, "android": 0, "com.google.android.apps.tachyon": 145, "com.samsung.android.game.gos": 9, "com.sec.android.app.launcher": 88, "com.samsung.android.honeyboard": 120, "com.google.android.gms": 700, "com.vendor.mystery": 3, "com.google.android.webview": 200}
+USR = {"com.whatsapp": 5200, "com.shopee.my": 890, "my.com.tngdigital.ewallet": 340}
+if not has("phone.json"): json.dump({p: "on" for p in {**SYS, **USR}}, open(P("phone.json"), "w"))
+st = json.load(open(P("phone.json")))
+def save(): json.dump(st, open(P("phone.json"), "w"))
+def real(p): return P("sdcard/") + p[len("/sdcard/"):] if p.startswith("/sdcard/") else P("root" + p)
+def storage(c):
+    bin = P("bin")
+    if not os.path.isdir(bin):
+        os.makedirs(bin)
+        for t in "find stat tar rm sha256sum".split(): os.symlink(shutil.which("toybox"), bin + "/" + t)
+    os.makedirs(P("sdcard"), exist_ok=True); sys.stdout.flush()
+    r = subprocess.run(["/bin/sh", "-c", c.replace("/sdcard/", P("sdcard/"))], env={"PATH": bin})
+    sys.exit(r.returncode)
+if has("unplugged") and a[0] == "-s": print("error: device not found"); sys.exit(1)
+if a[0] == "devices":
+    print("List of devices attached")
+    if has("unplugged"): sys.exit()
+    if has("usb"): print("R5CT10ABCDE            device usb:1-1 product:a54xnsxx model:SM_A546E device:a54x transport_id:1")
+    if has("connected"): print(WIFI + "   device product:a54xnsxx model:SM_A546E device:a54x transport_id:2")
+elif a[:2] == ["mdns", "services"]:
+    print("List of discovered mdns services")
+    print("adb-R5CT10ABCDE-x1Y2z3\t_adb-tls-connect._tcp\t192.168.1.20:41234")
+    if has("scan"): print(open(P("scan")).read().strip() + "\t_adb-tls-pairing._tcp\t192.168.1.20:37001")
+elif a[0] == "pair":
+    want = open(P("pass")).read().strip() if has("pass") else "123456"
+    if a[2] != want: print("Failed: Wrong password or connection was dropped."); sys.exit(1)
+    touch("paired"); print(f"Successfully paired to {a[1]} [guid=adb-R5CT10ABCDE-x1Y2z3]")
+elif a[0] == "connect":
+    if has("paired") or a[1].endswith(":5555"): touch("connected"); print("connected to " + a[1])
+    else: print(f"failed to connect to {a[1]}")
+elif a[2] == "tcpip": print("restarting in TCP mode port: 5555")
+elif a[2] == "reboot": pass
+elif a[2] == "pull":
+    if a[3].startswith("/sdcard/"):
+        if has("flaky") and "flaky" in a[3]: print("adb: error: connection reset"); sys.exit(1)
+        shutil.copy(real(a[3]), a[4])
+    else:
+        if has("nopull"): print("adb: error: failed to stat remote object"); sys.exit(1)
+        open(a[4], "w").write("APK " + a[3])
+    print("1 file pulled")
+elif a[2] == "push":
+    os.makedirs(os.path.dirname(real(a[4])), exist_ok=True); shutil.copy2(a[3], real(a[4])); print("1 file pushed")
+elif a[2] in ("install", "install-multiple"):
+    t = open([x for x in a if x.endswith(".apk")][0]).read()
+    m = re.search(r"/data/app/([\w.]+)-", t)
+    if not m: print("Failure [INSTALL_PARSE_FAILED_NOT_APK]"); sys.exit(1)
+    st[m[1]] = "on"; save(); print("Success")
+elif a[2] == "exec-out":
+    if "screencap" in a[3]: sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\nfake")
+    elif has("notar"): pass
+    else: storage(a[3])
+elif a[2] == "shell":
+    c = a[3]
+    props = {"ro.product.manufacturer": "samsung", "ro.product.model": "SM-A546E", "ro.build.version.release": "15", "ro.build.version.sdk": open(P("sdk")).read() if has("sdk") else "35", "ro.build.version.security_patch": "2026-10-01", "ro.serialno": "R5CT10ABCDE"}
+    if c.startswith("getprop"): print(props.get(c.split()[1], ""))
+    elif c.startswith("df"): print("Filesystem      1K-blocks     Used Available Use% Mounted on\n/dev/block/dm-49 113246208 98000000  " + ("15815136" if has("trimmed") else "15115136") + "  87% /data")
+    elif c.startswith(("cd /sdcard", "sha256sum", "rm ")): storage(c)
+    elif "meminfo" in c: print("MemTotal:        7654321 kB\nMemFree:          200000 kB\nMemAvailable:    2900000 kB")
+    elif "uptime" in c: print("1900800.12 8000000.00")
+    elif "battery" in c: print("Current Battery Service state:\n  status: 3\n  health: 2\n  level: 76\n  scale: 100\n  temperature: 312\n  mSavedBatteryAsoc: 91\n  mSavedBatteryUsage: 41250")
+    elif "current-user" in c: print(0)
+    elif "ip -f inet" in c: print("    inet 192.168.1.20/24 brd 192.168.1.255 scope global wlan0")
+    elif "trim-caches" in c: touch("trimmed")
+    elif "default_input_method" in c: print("null" if has("norole") else "com.samsung.android.honeyboard/.service.HoneyBoardService")
+    elif "HOME" in c: print("No activity found" if has("norole") else "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\ncom.sec.android.app.launcher/.activities.LauncherActivity")
+    elif "webviewupdate" in c: print("Current WebView Update Service state\n  Current WebView package (name, version): (com.google.android.webview, 140.0.1)")
+    elif c.startswith(("settings get", "cmd role")): print("null")
+    elif c.startswith("pm list packages"):
+        f = c.split()[3:]; flt = [x for x in f if "." in x]
+        for p, s in st.items():
+            if flt and flt[0] not in p: continue
+            if "-s" in f and p not in SYS or "-3" in f and p not in USR: continue
+            if "-d" in f and s != "off" or s == "removed" and "-u" not in f: continue
+            print("package:" + p)
+    elif c.startswith("pm path"):
+        p = c.split()[-1]
+        print(f"package:/system/app/{p}/{p}.apk" if p in SYS else f"package:/data/app/{p}-1/base.apk\npackage:/data/app/{p}-1/split_config.en.apk")
+    elif c.startswith("pm disable-user"):
+        p = c.split()[-1]
+        if has("nodisable"): print("Error: java.lang.SecurityException: Shell cannot change component state"); sys.exit(255)
+        st[p] = "off"; save(); print(f"Package {p} new state: disabled-user")
+    elif c.startswith("pm enable"): st[c.split()[-1]] = "on"; save(); print("new state: enabled")
+    elif c.startswith("pm uninstall"):
+        p = c.split()[-1]
+        if p in SYS: st[p] = "removed"
+        else: del st[p]
+        save(); print("Success")
+        if has("drop"): touch("unplugged")
+    elif "install-existing" in c:
+        p = c.split()[-1]
+        if has("noexisting") or p not in st: print("NameNotFoundException"); sys.exit(1)
+        st[p] = "on"; save(); print(f"Package {p} installed for user: 0")
+    elif c.startswith("pm install -r"): st[re.search(r"app/([\w.]+)/", c)[1]] = "on"; save(); print("Success")
+    elif "diskstats" in c:
+        al = {**SYS, **USR}; q = ",".join
+        print("Latest write: 1ms\nPackage Names: [" + q(f'"{p}"' for p in al) + "]\nApp Sizes: [" + q(str(v * 600000) for v in al.values()) + "]\nApp Data Sizes: [" + q(str(v * 300000) for v in al.values()) + "]\nCache Sizes: [" + q(str(v * 100000) for v in al.values()) + "]")
+    else: print("fakeadb: not simulated: " + c); sys.exit(127)

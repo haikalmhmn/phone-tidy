@@ -1,0 +1,160 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phone Tidy</title><link rel="icon" href="data:,">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#17211d;--mute:#5b6862;--line:#dbe1de;--acc:#0b6b50;--on:#fff;--soft:#e2efe9;--bad:#a3281c;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#111614;--card:#1a211e;--ink:#e9efec;--mute:#9daaa4;--line:#2e3834;--acc:#6fd0ae;--on:#0c1a15;--soft:#21332c;--bad:#ff9d90}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:960px;margin:0 auto;padding:28px 20px 60px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:22px;margin:0}h2{font-size:19px;margin:0 0 8px}p{margin:0 0 12px}#err{white-space:pre-line}
+.mute{color:var(--mute);font-size:14px}.bad{color:var(--bad)}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+button,input,select{font:inherit;border-radius:8px;padding:8px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:600}button.go{background:var(--acc);border-color:var(--acc);color:var(--on)}
+button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.item{justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}
+.pair{display:grid;grid-template-columns:240px 1fr;gap:24px}.pair img{width:240px;height:240px;background:#fff;border-radius:8px;image-rendering:pixelated}
+@media(max-width:640px){.pair{grid-template-columns:1fr}}
+ol{margin:0 0 12px;padding-left:22px}details{margin-top:14px}summary{cursor:pointer;font-weight:600;margin-bottom:10px}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin:0}dt{color:var(--mute);font-size:14px}dd{margin:0;font-weight:600}
+.bar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin:18px 0 6px}.bar i{display:block;height:100%;background:var(--acc)}
+table{width:100%;border-collapse:collapse;margin-top:14px}th{text-align:left;color:var(--mute);font-size:14px;font-weight:600}
+th,td{padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}td:first-child{overflow-wrap:anywhere}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+a{color:var(--acc)}
+#dobackup{margin-top:10px}#undos,#big{margin-top:14px}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:18px 0 0;overflow-x:auto}nav button{border:0;background:none;border-radius:0;color:var(--mute);border-bottom:3px solid transparent;padding:10px 14px}nav button[aria-current=page]{color:var(--ink);border-color:var(--acc)}
+.tag{display:inline-block;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:600;background:var(--soft);white-space:nowrap}.tag.check{background:#fbeecb;color:#5d4300}.tag.risky,.tag.unknown{background:#fbdcd7;color:#7c1b10}.tag.never,.tag.yours{background:none;border:1px solid var(--line);color:var(--mute)}
+#tb td{vertical-align:top}#tb input{width:20px;height:20px;padding:0;margin:3px 10px 0 0}#tb .desc{color:var(--mute);font-size:14px;white-space:pre-line;max-width:70ch}
+.sticky{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);margin:0 -20px -20px;padding:14px 20px;border-radius:0 0 12px 12px}
+label.pick{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}label.pick input{width:20px;height:20px}label.pick .mute{margin-left:auto}
+#job pre{font:14px/1.5 inherit;white-space:pre-wrap;margin:8px 0 0;max-height:160px;overflow:auto}.path{overflow-wrap:anywhere}h3{font-size:16px;margin:22px 0 6px}#note{color:var(--acc);font-weight:600}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);max-width:520px;padding:22px}dialog::backdrop{background:#0008}
+</style></head><body><main>
+<header><h1>Phone Tidy</h1><span class="mute"><span id="ver"></span> <button id="updgo" class="go" hidden></button> <button id="updcheck">Check for updates</button></span></header>
+<p id="err" class="bad" role="alert" hidden></p><p id="note" role="status" hidden></p>
+<section id="job" hidden><div class="row" style="justify-content:space-between"><h2 id="jtitle"></h2><button id="jstop">Stop</button></div><div class="bar" id="jbar"><i></i></div><div class="mute path" id="jtext"></div><details id="jerrs" hidden><summary></summary><pre></pre></details></section>
+<section id="setup" hidden><h2>One-time setup</h2>
+<p>To talk to your phone, this app needs Google's free Android Platform Tools (adb). It will download them from google.com into your own user folder.</p>
+<p class="mute">Downloading means you accept <a href="https://developer.android.com/studio/releases/platform-tools" target="_blank" rel="noreferrer">Google's licence terms</a>.</p>
+<button class="go" id="install">Download and set up</button></section>
+
+<section id="phones" hidden><div class="row" style="justify-content:space-between"><h2>Phones</h2><span class="mute" id="search">Searching your Wi-Fi…</span></div><div id="list"></div></section>
+
+<section id="pairing" hidden><h2>Add your phone</h2><div class="pair">
+<div><img id="qr" alt="Pairing QR code" hidden><button class="go" id="showqr">Show QR code</button><p class="mute" id="qrmsg" role="status"></p></div>
+<div><p><b>Android 11 or newer.</b> Keep the phone and this computer on the same Wi-Fi.</p><ol>
+<li>On the phone, open Settings, then About phone, and tap <b>Build number</b> 7 times. On Xiaomi phones, tap the OS or MIUI version instead.</li>
+<li>Search Settings for <b>Wireless debugging</b> and turn it on.</li>
+<li>Tap the words Wireless debugging, then <b>Pair device with QR code</b>, and scan the code here.</li></ol>
+<details><summary>Use a 6-digit code instead</summary><p class="mute">Tap “Pair device with pairing code” on the phone and copy what it shows.</p>
+<form id="codeform" class="row"><input id="addr" aria-label="IP address and port" placeholder="192.168.1.20:41234" size="20" required><input id="code" aria-label="Pairing code" placeholder="123456" size="8" inputmode="numeric" required><button>Pair</button></form></details>
+<details><summary>Android 10 or older</summary><p class="mute">Turn on USB debugging in Developer options, plug the phone in with a cable and accept the prompt on the phone. It then appears under Phones, where you can switch it to Wi-Fi.</p></details>
+</div></div></section>
+
+<section id="phone" hidden><div class="row" style="justify-content:space-between"><h2 id="pname"></h2><button id="back">Other phones</button></div><dl id="facts"></dl><div id="store"></div><p class="mute" id="warn"></p>
+<nav id="nav"><button data-t="apps">Apps</button><button data-t="backup">Backup</button><button data-t="undo">Undo</button><button data-t="tools">Tools</button></nav></section>
+
+<section id="t-apps" hidden><h2>Choose what to turn off</h2>
+<p class="mute">“Suggested” apps are ones the open-source Universal Debloater community lists as safe to remove. Safe for the phone doesn't mean you never use them, so read before you tick. Work in small groups and restart the phone in between.</p>
+<div class="row"><input id="q" type="search" aria-label="Search apps" placeholder="Search apps"><select id="kind" aria-label="Which apps"><option value="safe">Suggested</option><option value="check">Read first</option><option value="risky">Risky or unknown</option><option value="yours">You installed</option><option value="never">Protected</option><option value="off">Off or removed</option><option value="all">All apps</option></select><span class="mute" id="count"></span></div>
+<label class="row mute" id="riskrow" hidden style="margin-top:12px"><input type="checkbox" id="risky"> Allow risky apps. Removing the wrong one can break calls, the camera or starting up, and fixing that may mean erasing the phone.</label>
+<table><tbody id="tb"></tbody></table>
+<div class="sticky row"><button class="go" id="off">Turn off</button><button id="remove">Remove</button><button id="all">Tick all shown</button><span class="mute" id="picked"></span></div></section>
+
+<section id="t-backup" hidden><h2>Back up to this computer</h2><p>Copies are added to a folder you can open normally. Running it again only copies what is new, and nothing in the backup is ever deleted.</p>
+<div class="row"><input id="place" aria-label="Backup folder" size="38"><button id="setplace">Use this folder</button><button id="openplace">Open folder</button></div>
+<h3>What to copy</h3><div id="picks"><p class="mute">Checking what is on the phone…</p></div><button class="go" id="dobackup" disabled>Back up now</button>
+<h3>What this can't copy</h3><p class="mute">Android doesn't let computers read data inside apps, such as WhatsApp chats, game progress, messages, contacts or passwords. Use each app's own backup, and your Google account for contacts.</p>
+<h3>Copy files back to the phone</h3><p class="mute">Puts back backed-up files that are missing from the phone. It never replaces a file already there.</p><div class="row"><select id="from" aria-label="Backup to copy from"></select><button id="copyback">Copy missing files back</button></div></section>
+
+<section id="t-undo" hidden><h2>Undo</h2><p class="mute">Apps that are off or removed right now. Turned-off apps come back as they were. Removed apps come back without their old data.</p><div class="row"><button class="go" id="undoall">Bring everything back</button></div><div id="undos"></div></section>
+
+<section id="t-tools" hidden><h2>Health report</h2><dl id="health"></dl>
+<h3>Free up space</h3><p class="mute">Clears temporary files that apps rebuild by themselves. Your photos, chats and sign-ins stay.</p><button id="caches">Clear temporary files</button>
+<h3>Biggest files</h3><p class="mute">Files over 50 MB. Moving one copies it into your backup folder, checks the copy is identical, then deletes it from the phone.</p><button id="scanbig">Find big files</button><div id="big"></div>
+<h3>Install apps</h3><p class="mute">Pick one or more .apk files. Only install files from places you trust.</p><input type="file" id="apks" accept=".apk" multiple aria-label="App files">
+<h3>Other</h3><div class="row"><button id="shot">Take a screenshot</button><button id="reboot">Restart phone</button></div></section>
+<dialog id="ask"><p id="askt" style="white-space:pre-line"></p><div class="row"><button class="go" id="yes">Continue</button><button id="no">Cancel</button></div></dialog>
+</main><script>
+const T="{{TOKEN}}",$=i=>document.getElementById(i);let phone=null,serial="",viewing=false,busy=false,tab="apps",ticked=new Set,jobState="";
+async function api(p,b={}){let r;try{r=await fetch("/api/"+p,{method:"POST",headers:{"X-Token":T},body:JSON.stringify(b)})}catch{throw Error("Phone Tidy has stopped. Open it again.")}
+ if(!(r.headers.get("content-type")||"").includes("json"))throw Error("Phone Tidy was restarted. Reload this page.");const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+function err(e){$("err").textContent=e?e.message||e:"";$("err").hidden=!e}
+function el(t,txt,c){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e}
+async function act(btn,label,f){const o=btn.textContent;btn.disabled=busy=true;btn.textContent=label;err();note();try{await f()}catch(e){err(e)}btn.disabled=busy=false;btn.textContent=o;tick()}
+function note(t){$("note").textContent=t||"";$("note").hidden=!t}
+function ask(t){return new Promise(r=>{$("askt").textContent=t;const d=$("ask");let v=false;$("yes").onclick=()=>{v=true;d.close()};$("no").onclick=()=>d.close();d.onclose=()=>r(v);d.showModal()})}
+const ph=(p,b={})=>api(p,{serial,...b});
+const gb=n=>n>=1e9?(n/1e9).toFixed(1)+" GB":n>=1e6?Math.round(n/1e6)+" MB":n>0?Math.max(1,Math.round(n/1e3))+" KB":"";
+let last="";
+async function tick(){if(viewing||busy)return;let s;try{s=await api("state")}catch(e){err(e);return}if(viewing||busy)return;
+ $("setup").hidden=s.adb;$("phones").hidden=$("pairing").hidden=!s.adb;if(s.warning)err(s.warning);
+ const m={waiting:"Waiting for you to scan…",pairing:"Phone found. Pairing…",paired:"Paired. Your phone is listed above.",failed:"Pairing failed. "+s.qrError};
+ $("qrmsg").textContent=m[s.qr]||"";const live=s.qr=="waiting"||s.qr=="pairing";$("qr").hidden=!live||!$("qr").src;$("showqr").hidden=!$("qr").hidden;$("showqr").textContent=s.qr=="failed"?"Try again":"Show QR code";
+ const key=JSON.stringify([s.devices,s.found]);if(key==last)return;last=key;
+ const L=$("list");L.replaceChildren();
+ const add=(name,sub,btns)=>{const r=el("div",null,"row item"),d=el("div");d.append(el("b",name),el("div",sub,"mute"));const b=el("div",null,"row");b.append(...btns);r.append(d,b);L.append(r)};
+ for(const d of s.devices){const ok=d.state=="device",b=[];
+  if(ok&&d.usb){const w=el("button","Switch to Wi-Fi");w.onclick=()=>act(w,"Switching…",()=>api("usb-to-wifi",{serial:d.serial}));b.push(w)}
+  if(ok){const g=el("button","Look inside","go");g.onclick=()=>act(g,"Reading…",()=>look(d.serial));b.push(g)}
+  add(d.model||d.serial,ok?(d.usb?"Connected by cable":"Connected over Wi-Fi"):d.state=="unauthorized"?"Unlock the phone and accept the debugging prompt":"Not ready ("+d.state+")",b)}
+ for(const f of s.found){const c=el("button","Connect");c.onclick=()=>act(c,"Connecting…",()=>api("connect",{addr:f.addr}).catch(e=>{throw Error("Could not connect. If this phone is new here, pair it below first. ("+e.message+")")}));add("Phone at "+f.addr.replace(/:\d+$/,""),"Found on your Wi-Fi, not connected",[c])}
+ if(!L.children.length)L.append(el("p","No phone found yet. Follow the steps below.","mute"))}
+const W={safe:"Suggested",check:"Read first",risky:"Risky",unknown:"Unknown",never:"Protected",yours:"You installed"};
+async function load(){phone=await ph("phone");facts()}
+async function look(s){serial=s;ticked.clear();await load();viewing=true;for(const i of["phones","pairing"])$(i).hidden=true;$("phone").hidden=false;$("q").value="";$("kind").value="safe";$("risky").checked=false;show("apps")}
+function facts(){const p=phone;$("pname").textContent=(p.model.toLowerCase().startsWith(p.brand.toLowerCase())?"":p.brand+" ")+p.model;
+ const F=$("facts");F.replaceChildren();for(const[k,v]of[["Android",p.android],["Security update",p.patch],["Memory",p.ram?Math.ceil(p.ram/2**30)+" GB":""],["Battery",p.battery>=0?p.battery+"%":""],["Apps",p.apps.filter(x=>x.state!="removed").length]]){const d=el("div");d.append(el("dt",k),el("dd",v||"Not reported"));F.append(d)}
+ const S=$("store");S.replaceChildren();if(p.total){const b=el("div",null,"bar"),i=el("i");i.style.width=(100*(1-p.free/p.total))+"%";b.append(i);S.append(b,el("span",gb(p.free)+" free of "+gb(p.total)+" usable storage","mute"))}
+ $("warn").textContent=[...p.warnings,...(p.hasSizes?[]:["This phone does not report app sizes."])].join(" ")}
+function show(t){tab=t;for(const b of $("nav").children)b.toggleAttribute("aria-current",false),b.dataset.t==t&&b.setAttribute("aria-current","page");for(const x of["apps","backup","undo","tools"])$("t-"+x).hidden=x!=t;err();note();if(t=="apps")draw();if(t=="undo")undos();if(t=="backup")backup().catch(err);if(t=="tools")tools().catch(err)}
+$("nav").onclick=e=>{if(e.target.dataset.t&&!busy)show(e.target.dataset.t)};
+const shown=()=>{const q=$("q").value.toLowerCase(),k=$("kind").value;return phone.apps.filter(x=>(x.pkg+" "+x.maker+" "+x.desc).toLowerCase().includes(q)&&(k=="all"||(k=="off"?x.state!="on":x.state=="on"&&(x.level==k||k=="risky"&&x.level=="unknown"))))};
+const can=x=>x.state=="on"&&x.level!="never"&&(!["risky","unknown"].includes(x.level)||$("risky").checked);
+function draw(){const a=shown();$("count").textContent=a.length+(a.length==1?" app":" apps");$("riskrow").hidden=!["risky","all"].includes($("kind").value);
+ $("tb").replaceChildren(...a.map(x=>{const r=el("tr"),c=el("td"),i=el("input");i.type="checkbox";i.checked=ticked.has(x.pkg);i.disabled=!can(x);i.setAttribute("aria-label","Choose "+x.pkg);i.onchange=()=>{i.checked?ticked.add(x.pkg):ticked.delete(x.pkg);foot()};c.append(i);c.style.width="30px";
+ const d=el("td");d.append(el("b",x.pkg),el("div",x.why?x.why+".":x.desc||(x.level=="unknown"?"Nobody has described this app yet. Best left alone.":""),"desc"));if(x.neededBy.length)d.append(el("div","Also used by "+x.neededBy.join(", "),"desc"));
+ const t=el("td");t.append(el("span",x.state=="off"?"Turned off":x.state=="removed"?"Removed":W[x.level],"tag "+x.level));r.append(c,d,t,el("td",gb(x.bytes),"num"));return r}));foot()}
+function foot(){const n=ticked.size,b=phone.apps.filter(x=>ticked.has(x.pkg)).reduce((s,x)=>s+x.bytes,0);$("picked").textContent=n?n+" chosen"+(b?", "+gb(b)+" in total":""):"Nothing chosen";$("off").disabled=$("remove").disabled=!n}
+$("q").oninput=$("kind").onchange=draw;$("risky").onchange=()=>{if(!$("risky").checked)for(const x of phone.apps)if(!can(x))ticked.delete(x.pkg);draw()};
+$("all").onclick=()=>{for(const x of shown())if(can(x)&&x.level!="risky"&&x.level!="unknown")ticked.add(x.pkg);draw()};
+async function change(btn,action){const list=phone.apps.filter(x=>ticked.has(x.pkg)),n=list.length,mine=list.filter(x=>!x.system).length;
+ const apps=n==1?"1 app":n+" apps";if(!await ask(action=="off"?"Turn off "+apps+"? They stop running and disappear from the phone, and keep their data. You can turn them back on under Undo.":"Remove "+apps+"? Their data is deleted from the phone for good. Undo can bring the apps back, but empty."+(mine?"\n\n"+(mine==1?"1 is an app":mine+" are apps")+" you installed yourself. Check for chats, saved games or sign-ins you would miss.":"")))return;
+ act(btn,"Working…",async()=>{const bad=[];let ok=0;for(const x of list){btn.textContent=(ok+bad.length+1)+" of "+n+"…";try{await ph("change",{pkg:x.pkg,action,risky:$("risky").checked?"yes":""});ok++;ticked.delete(x.pkg)}catch(e){bad.push(x.pkg+": "+e.message);if(/no longer connected|stopped/.test(e.message))break}}
+ await load().catch(()=>{});draw();if(ok)note((action=="off"?"Turned off ":"Removed ")+ok+". Restart the phone and check that calls, camera and keyboard work before doing more.");if(bad.length)throw Error(bad.join("\n"))})}
+$("off").onclick=e=>change(e.target,"off");$("remove").onclick=e=>change(e.target,"remove");
+async function undos(){const L=$("undos");L.replaceChildren();let log=[];try{log=await ph("changes")}catch(e){err(e)}
+ const open=log.filter(c=>c.state=="done"||c.state=="started"),seen=new Set,items=[];for(const x of phone.apps)if(x.state!="on"&&!seen.has(x.pkg)){seen.add(x.pkg);items.push({pkg:x.pkg,state:x.state,c:open.find(c=>c.pkg==x.pkg)})}
+ for(const c of open)if(!seen.has(c.pkg)&&!phone.apps.some(x=>x.pkg==c.pkg&&x.state=="on")){seen.add(c.pkg);items.push({pkg:c.pkg,state:"removed",c})}
+ items.sort((a,b)=>(b.c?1:0)-(a.c?1:0));const ours=items.filter(i=>i.c);$("undoall").hidden=!ours.length;
+ $("undoall").onclick=async e=>{if(await ask("Bring back all "+ours.length+" apps changed with Phone Tidy?"))back(e.target,ours.map(i=>i.pkg))};
+ if(!items.length)L.append(el("p","Nothing is turned off or removed.","mute"));
+ for(const i of items){const r=el("div",null,"row item"),d=el("div",null,"path");d.append(el("b",i.pkg),el("div",(i.state=="off"?"Turned off":"Removed")+(i.c?" on "+new Date(i.c.time).toLocaleString():", not by this app. It may be off for a reason."),"mute"));const b=el("button",i.state=="off"?"Turn on":"Bring back");b.onclick=()=>back(b,[i.pkg]);r.append(d,b);L.append(r)}}
+function back(btn,pkgs){act(btn,"Working…",async()=>{const bad=[];for(const p of pkgs)try{await ph("undo",{pkg:p})}catch(e){bad.push(p+": "+e.message);if(/no longer connected/.test(e.message))break}await load();await undos();if(pkgs.length>bad.length)note("Brought back "+(pkgs.length-bad.length)+".");if(bad.length)throw Error(bad.join("\n"))})}
+let scan=null;async function places(){const p=await api("places");$("place").value=p.root;const f=$("from");f.replaceChildren(...p.backups.map(b=>{const o=el("option",b);o.value=b;return o}));$("copyback").disabled=!p.backups.length;f.hidden=!p.backups.length}
+async function backup(){await places();$("dobackup").disabled=true;$("picks").replaceChildren(el("p","Checking what is on the phone…","mute"));scan=await ph("scan");const mine=phone.apps.filter(x=>!x.system&&x.state!="removed");
+ $("picks").replaceChildren(...[...scan.groups,{id:"apps",name:"Installers of apps you added",count:mine.length}].map(g=>{const l=el("label",null,"pick"),i=el("input");i.type="checkbox";i.value=g.id;i.disabled=!g.count;i.checked=!!g.count;l.append(i,el("span",g.name),el("span",g.count.toLocaleString()+(g.id=="apps"?" apps":" files")+(g.bytes?", "+gb(g.bytes):""),"mute"));return l}));$("dobackup").disabled=false}
+$("dobackup").onclick=e=>{const p=[...$("picks").querySelectorAll("input:checked")].map(i=>i.value);if(!p.length)return err("Tick something to copy.");act(e.target,"Starting…",()=>ph("backup",{picks:p.join(",")}).then(job))};
+$("setplace").onclick=e=>act(e.target,"Saving…",async()=>{await api("set-place",{dir:$("place").value});await places();note("Backups now go to "+$("place").value)});
+$("openplace").onclick=()=>api("open-place").catch(err);
+$("copyback").onclick=async e=>{const b=e.target,f=$("from").value;if(await ask("Copy missing files from “"+f+"” to this phone?"))act(b,"Starting…",()=>ph("copy-back",{folder:f}).then(job))};
+async function tools(){const H=$("health");H.replaceChildren(el("dd","Reading…"));const a=await ph("health");H.replaceChildren(...a.map(c=>{const d=el("div");d.append(el("dt",c.name),el("dd",c.value,c.bad?"bad":""),el("div",c.note,"mute"));return d}))}
+$("caches").onclick=e=>act(e.target,"Clearing…",async()=>{const r=await ph("caches");note(r.freed>1e6?"Freed "+gb(r.freed)+".":"Done. There was little to clear.")});
+$("scanbig").onclick=e=>act(e.target,"Searching…",big);
+async function big(){scan=await ph("scan");const B=$("big");B.replaceChildren(...scan.big.map(f=>{const r=el("div",null,"row item"),d=el("div",null,"path");d.append(el("b",f.path),el("div",gb(f.bytes),"mute"));d.style.flex="1";const b=el("button","Move to computer");b.onclick=async()=>{if(await ask("Move this file to your backup folder and delete it from the phone?\n\n"+f.path))act(b,"Starting…",()=>ph("move",{path:f.path}).then(()=>{r.remove();return job(1)}))};r.append(d,b);return r}));if(!scan.big.length)B.append(el("p","No files over 50 MB.","mute"))}
+$("apks").onchange=async e=>{const fs=[...e.target.files];if(!fs.length||!await ask("Install "+fs.map(f=>f.name).join(", ")+"?")){e.target.value="";return}busy=true;e.target.disabled=true;err();const bad=[];for(const f of fs){note("Installing "+f.name+"…");try{const r=await fetch("/upload?serial="+encodeURIComponent(serial),{method:"POST",headers:{"X-Token":T},body:f});if(!r.ok)throw Error((await r.json()).error)}catch(x){bad.push(f.name+": "+x.message)}}busy=false;e.target.disabled=false;e.target.value="";note(fs.length>bad.length?"Installed "+(fs.length-bad.length)+".":"");if(bad.length)err(bad.join("\n"));load().catch(()=>{})};
+$("shot").onclick=e=>act(e.target,"Taking…",async()=>note("Saved to "+(await ph("screenshot")).path));
+$("reboot").onclick=async e=>{if(await ask("Restart the phone now? Wireless debugging may need turning on again afterwards."))act(e.target,"Restarting…",async()=>{await ph("reboot");$("back").onclick();note("The phone is restarting.")})};
+async function job(force){const j=await api("job");if(!j){$("job").hidden=true;return}const was=jobState;jobState=j.state;if(j.state!="running"&&was!="running"&&$("job").hidden&&!force)return;$("job").hidden=false;$("jtitle").textContent=j.title;$("jtext").textContent=j.text;const run=j.state=="running";$("jstop").textContent=run?"Stop":"Close";$("jbar").hidden=!run||!j.total;$("jbar").firstChild.style.width=(j.total?100*j.done/j.total:0)+"%";if(run&&j.total)$("jtext").textContent=gb(j.done)+" of "+gb(j.total)+" · "+j.text;
+ $("jerrs").hidden=!j.nerr;$("jerrs").querySelector("summary").textContent=j.nerr+(j.nerr==1?" item":" items")+" could not be copied";$("jerrs").querySelector("pre").textContent=j.errors.join("\n");if(was=="running"&&!run&&viewing&&tab=="backup")places()}
+$("jstop").onclick=()=>{if(jobState=="running")api("job-stop").catch(err);else $("job").hidden=true};
+async function update(){const u=await api("update");$("ver").textContent="Version "+u.current+(u.note?". "+u.note:"");$("updgo").hidden=!u.ready;$("updgo").textContent="Restart to use version "+u.ready;$("updcheck").hidden=!!u.ready}
+$("updcheck").onclick=e=>act(e.target,"Checking…",async()=>{await api("update-check");await update()});
+$("updgo").onclick=e=>act(e.target,"Restarting…",async()=>{await api("restart");for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,500));try{const r=await fetch("/");const t=await r.text();if(r.ok&&!t.includes(T))return location.reload()}catch{}}throw Error("Phone Tidy did not come back. Open it again.")});
+$("back").onclick=()=>{viewing=false;last="";for(const x of["phone","t-apps","t-backup","t-undo","t-tools"])$(x).hidden=true;err();note();tick()};
+$("install").onclick=e=>act(e.target,"Downloading…",()=>api("install"));
+$("showqr").onclick=e=>act(e.target,"Preparing…",async()=>{$("qr").src=(await api("qr")).png});
+$("codeform").onsubmit=e=>{e.preventDefault();act(e.target.querySelector("button"),"Pairing…",()=>api("pair",{addr:$("addr").value,code:$("code").value}))};
+(async()=>{let n=0;for(;;){await tick();if(!busy||jobState=="running")await job().catch(err);if(n++%15==0)update().catch(()=>{});await new Promise(r=>setTimeout(r,viewing&&jobState=="running"?700:2000))}})();
+</script></body></html>
