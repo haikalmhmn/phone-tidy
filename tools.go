@@ -79,6 +79,8 @@ func health(serial string, p *Phone) ([]Check, error) {
 	return res, nil
 }
 
+const errNoCaches = errText("This phone doesn't let a computer clear temporary files. Use Storage in the phone's Settings instead.")
+
 // clearCaches asks Android to drop temporary files. Apps rebuild them, and no personal data is touched.
 func clearCaches(serial string) (int64, error) {
 	free := func() int64 {
@@ -88,6 +90,9 @@ func clearCaches(serial string) (int64, error) {
 	}
 	before := free()
 	out, err := adb(3*time.Minute, "-s", serial, "shell", "pm trim-caches 4096G")
+	if strings.Contains(out, "CLEAR_APP_CACHE") {
+		return 0, errNoCaches
+	}
 	if err != nil {
 		return 0, err
 	}

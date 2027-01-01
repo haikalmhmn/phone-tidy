@@ -148,7 +148,7 @@ func TestRealAndroid(t *testing.T) {
 	}
 	n, err := clearCaches(serial)
 	t.Log("caches", n, err)
-	if err != nil {
+	if err != nil && (p.SDK >= 26 || err != errNoCaches) {
 		t.Error(err)
 	}
 	if s, err := screenshot(serial); err != nil {
