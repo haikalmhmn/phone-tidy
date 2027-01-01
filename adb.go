@@ -264,6 +264,9 @@ func readPhone(serial string) (*Phone, error) {
 	p.User = user
 	p.HasSizes = len(sizes) > 0
 	p.Apps = buildApps(sys, usr, dis, gone, sizes)
+	if colorOS(p.Brand) {
+		p.Warnings = append(p.Warnings, "If turning apps off is refused:"+permissionHint)
+	}
 	roles := readRoles(serial)
 	if !roles.Certain {
 		p.Warnings = append(p.Warnings, "The phone did not say which keyboard and home screen it uses, so every app that looks like one is protected.")

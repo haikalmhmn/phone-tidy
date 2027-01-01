@@ -159,8 +159,22 @@ func (p *Phone) change(serial, pkg, action string, risky bool) error {
 	if action == "off" {
 		hint = " Some phones block turning apps off. Removing may still work."
 	}
+	if colorOS(p.Brand) {
+		hint = permissionHint
+	}
 	return errText("The phone refused: " + c.Error + "." + hint)
 }
+
+// realme, Oppo and OnePlus share a switch that stops computers from changing apps.
+func colorOS(brand string) bool {
+	switch strings.ToLower(brand) {
+	case "realme", "oppo", "oneplus":
+		return true
+	}
+	return false
+}
+
+const permissionHint = " On this brand, open Developer options, scroll to the bottom and turn on “Disable permission monitoring” (on some versions “Disable system optimization”). Then reconnect and try again. Turn it back off when you are done."
 
 // bringBack undoes off and removed, whether or not this app made the change.
 func (p *Phone) bringBack(serial, pkg string) error {

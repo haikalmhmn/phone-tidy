@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -37,44 +38,28 @@ func TestRealPairing(t *testing.T) {
 	sh("service call adb 11")
 	sh("service call adb 9 s16 phonetidy-ci s16 secret123456") // pair by QR: name, password
 	time.Sleep(3 * time.Second)
-	ports := sh("cat /proc/net/tcp6 /proc/net/tcp | awk '$4==\"0A\"{print $2}'")
 	tls := strings.TrimSpace(sh("getprop service.adb.tls.port"))
-	sh("logcat -d | grep -iE 'adbwifi|AdbDebugging|adbd' | tail -25")
-	t.Log("listening", ports, "tls", tls)
-	found := ""
-	for _, h := range regexp.MustCompile(`:([0-9A-F]{4})\b`).FindAllStringSubmatch(ports, -1) {
-		var n int
-		for _, c := range h[1] {
-			n = n*16 + strings.IndexRune("0123456789ABCDEF", c)
+	pairPort := func() string {
+		t.Helper()
+		out := sh("cat /proc/net/tcp6 | awk '$4==\"0A\"{print $2}'")
+		for _, m := range regexp.MustCompile(`0{32}:([0-9A-F]{4})`).FindAllStringSubmatch(out, -1) {
+			if n, _ := strconv.ParseInt(m[1], 16, 32); n > 20000 && strconv.Itoa(int(n)) != tls {
+				return strconv.Itoa(int(n))
+			}
 		}
-		if n < 30000 || itoa(n) == tls {
-			continue
-		}
-		if _, err := adb(10*time.Second, "-s", serial, "forward", "tcp:47001", "tcp:"+itoa(n)); err != nil {
-			continue
-		}
-		if err := pair("127.0.0.1:47001", "wrong"); err != nil {
-			t.Log("wrong password says:", err)
-		}
-		sh("service call adb 9 s16 phonetidy-ci s16 secret123456")
-		time.Sleep(time.Second)
-		if err := pair("127.0.0.1:47001", "secret123456"); err == nil {
-			found = itoa(n)
-			break
-		} else {
-			t.Log(n, err)
-		}
+		t.Fatal("no pairing port")
+		return ""
 	}
-	if found == "" {
-		t.Fatal("pairing did not work")
+	// The emulator's own port relay, because adb can't pair through a tunnel that adb itself carries.
+	relay := func(here, there string) {
+		out, err := adb(10*time.Second, "-s", serial, "emu", "redir", "add", "tcp:"+here+":"+there)
+		t.Log("relay", here, there, strings.TrimSpace(out), err)
 	}
-	if _, err := adb(10*time.Second, "-s", serial, "forward", "tcp:47002", "tcp:"+tls); err != nil {
-		t.Fatal(err)
-	}
+	relay("47001", pairPort())
+	relay("47002", tls)
 	a := newApp("h")
-	a.hw["x"] = "x"
-	// Only the port search can find it here, as no announcements cross into the emulator.
-	if err := a.connectAfterPair("127.0.0.1:47001"); err != nil {
+	// Only the port search can finish this, as no announcements leave the emulator.
+	if err := a.pairAndConnect("127.0.0.1:47001", "secret123456"); err != nil {
 		t.Fatal(err)
 	}
 	o, _ := adb(10*time.Second, "devices", "-l")
@@ -82,12 +67,13 @@ func TestRealPairing(t *testing.T) {
 	if err := a.known("127.0.0.1:47002"); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func itoa(n int) string {
-	s := ""
-	for ; n > 0; n /= 10 {
-		s = string(rune('0'+n%10)) + s
+	if p, err := readPhone("127.0.0.1:47002"); err != nil || len(p.Apps) < 50 {
+		t.Fatal(err)
 	}
-	return s
+	sh("service call adb 9 s16 phonetidy-ci s16 secret123456")
+	time.Sleep(2 * time.Second)
+	relay("47003", pairPort())
+	t.Log("wrong code says:", a.pairAndConnect("127.0.0.1:47003", "123456"))
+	t.Log("box closed says:", a.pairAndConnect("127.0.0.1:47004", "123456"))
+	t.Log(diagnose("127.0.0.1:47002"))
 }
