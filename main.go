@@ -164,18 +164,27 @@ func (a *app) routes() http.Handler {
 		if !codeRe.MatchString(code) {
 			return nil, errors.New("the pairing code is 6 digits")
 		}
-		if err := pair(addr, code); err != nil {
-			return nil, err
-		}
-		a.connectAfterPair(addr)
-		return ok, nil
+		return ok, a.pairAndConnect(addr, code)
 	})
 	api("connect", func(in map[string]string) (any, error) {
 		addr := strings.TrimSpace(in["addr"])
 		if !validAddr(addr) {
 			return nil, errors.New("the address should look like 192.168.1.20:41234")
 		}
-		return ok, connect(addr)
+		if err := reach(addr, ""); err != nil {
+			return nil, err
+		}
+		if err := connect(addr); err != nil {
+			return nil, errText("This computer reached the phone, but the phone refused. Pair it first, then connect again. (" + err.Error() + ")")
+		}
+		return ok, nil
+	})
+	api("diagnose", func(in map[string]string) (any, error) {
+		addr := strings.TrimSpace(in["addr"])
+		if !validAddr(addr) {
+			addr = ""
+		}
+		return map[string]string{"report": diagnose(addr)}, nil
 	})
 	api("usb-to-wifi", func(in map[string]string) (any, error) {
 		if err := a.known(in["serial"]); err != nil {
@@ -230,13 +239,9 @@ func (a *app) state() (any, error) {
 		return nil, err
 	}
 	s.Devices = a.dedupe(parseDevices(out))
-	if out, err = adb(10*time.Second, "mdns", "services"); err != nil {
-		s.Warning = "Searching the Wi-Fi failed: " + err.Error()
-	} else {
-		for _, f := range parseMDNS(out) {
-			if f.Kind == "connect" && !connected(s.Devices, f) {
-				s.Found = append(s.Found, f)
-			}
+	for _, f := range discover() {
+		if f.Kind == "pairing" || !connected(s.Devices, f) {
+			s.Found = append(s.Found, f)
 		}
 	}
 	a.mu.Lock()
@@ -313,44 +318,19 @@ func (a *app) waitQR(name, pass string) {
 		if !a.setQR(name, "waiting", "") {
 			return
 		}
-		out, err := adb(10*time.Second, "mdns", "services")
-		if err != nil {
-			continue
-		}
-		for _, s := range parseMDNS(out) {
+		for _, s := range discover() {
 			if s.Kind == "pairing" && s.Name == name {
 				a.setQR(name, "pairing", "")
-				if err := pair(s.Addr, pass); err != nil {
+				if err := a.pairAndConnect(s.Addr, pass); err != nil {
 					a.setQR(name, "failed", err.Error())
 					return
 				}
-				a.connectAfterPair(s.Addr)
 				a.setQR(name, "paired", "")
 				return
 			}
 		}
 	}
-	a.setQR(name, "failed", "No phone scanned the code in 3 minutes.")
-}
-
-// connectAfterPair: adb usually connects by itself once paired. This helps when it doesn't.
-func (a *app) connectAfterPair(pairAddr string) {
-	host := pairAddr[:strings.LastIndex(pairAddr, ":")+1]
-	for i := 0; i < 6; i++ {
-		time.Sleep(time.Second)
-		out, err := adb(10*time.Second, "mdns", "services")
-		if err != nil {
-			continue
-		}
-		dev, _ := adb(10*time.Second, "devices", "-l")
-		for _, s := range parseMDNS(out) {
-			if s.Kind == "connect" && strings.HasPrefix(s.Addr, host) {
-				if connected(parseDevices(dev), s) || connect(s.Addr) == nil {
-					return
-				}
-			}
-		}
-	}
+	a.setQR(name, "failed", "No signal arrived from a phone in 3 minutes. If you did scan the code, your network is hiding the phone from this computer. Use the 6-digit code instead, which doesn't need that signal.")
 }
 
 var ipRe = regexp.MustCompile(`inet (\d+\.\d+\.\d+\.\d+)`)

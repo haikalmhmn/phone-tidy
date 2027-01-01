@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os/exec"
 	"syscall"
 	"unsafe"
@@ -8,6 +9,12 @@ import (
 
 func hideWindow(c *exec.Cmd) {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+}
+
+func ping(ctx context.Context, host string) bool {
+	c := exec.CommandContext(ctx, "ping", "-n", "2", host)
+	hideWindow(c)
+	return c.Run() == nil
 }
 
 func openBrowser(url string) {

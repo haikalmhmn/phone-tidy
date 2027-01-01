@@ -3,11 +3,16 @@
 package main
 
 import (
+	"context"
 	"os/exec"
 	"syscall"
 )
 
 func hideWindow(*exec.Cmd) {}
+
+func ping(ctx context.Context, host string) bool {
+	return exec.CommandContext(ctx, "ping", "-c", "2", host).Run() == nil
+}
 
 func openBrowser(url string) { exec.Command("xdg-open", url).Start() }
 func openFolder(p string)    { exec.Command("xdg-open", p).Start() }

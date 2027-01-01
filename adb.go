@@ -66,6 +66,8 @@ func adbBytes(timeout time.Duration, args ...string) ([]byte, error) {
 	return run(context.Background(), timeout, false, args)
 }
 
+const errStuck = errText("Google's connection tool (adb) on this computer isn't answering. Close other Android programs, or restart the computer, then open Phone Tidy again")
+
 var errSlow = errText("the phone took too long to answer")
 
 func run(parent context.Context, timeout time.Duration, both bool, args []string) ([]byte, error) {
@@ -87,6 +89,9 @@ func run(parent context.Context, timeout time.Duration, both bool, args []string
 		return b, errText("stopped")
 	}
 	if ctx.Err() != nil {
+		if len(args) > 0 && (args[0] == "devices" || args[0] == "mdns" || args[0] == "version") {
+			return b, errStuck // these never talk to the phone
+		}
 		return b, errSlow
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {

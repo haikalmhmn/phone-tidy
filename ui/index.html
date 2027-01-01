@@ -47,8 +47,10 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
 <li>On the phone, open Settings, then About phone, and tap <b>Build number</b> 7 times. On Xiaomi phones, tap the OS or MIUI version instead.</li>
 <li>Search Settings for <b>Wireless debugging</b> and turn it on.</li>
 <li>Tap the words Wireless debugging, then <b>Pair device with QR code</b>, and scan the code here.</li></ol>
-<details><summary>Use a 6-digit code instead</summary><p class="mute">Tap “Pair device with pairing code” on the phone and copy what it shows.</p>
+<details id="codebox"><summary>Use a 6-digit code instead</summary><p class="mute">Tap “Pair device with pairing code” on the phone. Keep that box open and copy both the address and the code <b>from inside the box</b>. Finding the phone can take a minute.</p><p id="sawpair" role="status" hidden></p>
 <form id="codeform" class="row"><input id="addr" aria-label="IP address and port" placeholder="192.168.1.20:41234" size="20" required><input id="code" aria-label="Pairing code" placeholder="123456" size="8" inputmode="numeric" required><button>Pair</button></form></details>
+<details><summary>Connect by address</summary><p class="mute">Only after pairing. Copy “IP address &amp; Port” from the main Wireless debugging screen.</p><form id="addrform" class="row"><input id="caddr" aria-label="IP address and port" placeholder="192.168.1.20:37099" size="20" required><button>Connect</button></form></details>
+<details><summary>It doesn't connect</summary><p class="mute">Turn off any VPN on the phone and the computer, and avoid guest Wi-Fi. If Windows asks about adb or Phone Tidy, allow private networks. A USB cable always works: turn on USB debugging, plug in, then choose Switch to Wi-Fi.</p><button id="diag">Check the connection</button> <button id="diagcopy" hidden>Copy report</button><pre id="report" class="path" style="white-space:pre-wrap;font-size:13px" hidden></pre></details>
 <details><summary>Android 10 or older</summary><p class="mute">Turn on USB debugging in Developer options, plug the phone in with a cable and accept the prompt on the phone. It then appears under Phones, where you can switch it to Wi-Fi.</p></details>
 </div></div></section>
 
@@ -99,7 +101,8 @@ async function tick(){if(viewing||busy)return;let s;try{s=await api("state")}cat
   if(ok&&d.usb){const w=el("button","Switch to Wi-Fi");w.onclick=()=>act(w,"Switching…",()=>api("usb-to-wifi",{serial:d.serial}));b.push(w)}
   if(ok){const g=el("button","Look inside","go");g.onclick=()=>act(g,"Reading…",()=>look(d.serial));b.push(g)}
   add(d.model||d.serial,ok?(d.usb?"Connected by cable":"Connected over Wi-Fi"):d.state=="unauthorized"?"Unlock the phone and accept the debugging prompt":"Not ready ("+d.state+")",b)}
- for(const f of s.found){const c=el("button","Connect");c.onclick=()=>act(c,"Connecting…",()=>api("connect",{addr:f.addr}).catch(e=>{throw Error("Could not connect. If this phone is new here, pair it below first. ("+e.message+")")}));add("Phone at "+f.addr.replace(/:\d+$/,""),"Found on your Wi-Fi, not connected",[c])}
+ const pr=s.found.find(f=>f.kind=="pairing"&&!f.name.startsWith("phonetidy-"));$("sawpair").hidden=!pr;if(pr){$("sawpair").textContent="Found your phone's pairing box. Just type the code.";if(!$("addr").value||$("addr").dataset.auto){$("addr").value=pr.addr;$("addr").dataset.auto="1"}$("codebox").open=true}
+ for(const f of s.found.filter(f=>f.kind=="connect")){const c=el("button","Connect");c.onclick=()=>act(c,"Connecting…",()=>api("connect",{addr:f.addr}).catch(e=>{throw Error("Could not connect. If this phone is new here, pair it below first. ("+e.message+")")}));add("Phone at "+f.addr.replace(/:\d+$/,""),"Found on your Wi-Fi, not connected",[c])}
  if(!L.children.length)L.append(el("p","No phone found yet. Follow the steps below.","mute"))}
 const W={safe:"Suggested",check:"Read first",risky:"Risky",unknown:"Unknown",never:"Protected",yours:"You installed"};
 async function load(){phone=await ph("phone");facts()}
@@ -155,6 +158,10 @@ $("updgo").onclick=e=>act(e.target,"Restarting…",async()=>{await api("restart"
 $("back").onclick=()=>{viewing=false;last="";for(const x of["phone","t-apps","t-backup","t-undo","t-tools"])$(x).hidden=true;err();note();tick()};
 $("install").onclick=e=>act(e.target,"Downloading…",()=>api("install"));
 $("showqr").onclick=e=>act(e.target,"Preparing…",async()=>{$("qr").src=(await api("qr")).png});
+$("addr").oninput=()=>delete $("addr").dataset.auto;
+$("addrform").onsubmit=e=>{e.preventDefault();act(e.target.querySelector("button"),"Connecting…",()=>api("connect",{addr:$("caddr").value}))};
+$("diag").onclick=e=>act(e.target,"Checking…",async()=>{const r=await api("diagnose",{addr:$("caddr").value||$("addr").value});$("report").textContent=r.report;$("report").hidden=$("diagcopy").hidden=false});
+$("diagcopy").onclick=()=>navigator.clipboard.writeText($("report").textContent).then(()=>note("Report copied. Paste it in the chat."),()=>note("Select the report and copy it."));
 $("codeform").onsubmit=e=>{e.preventDefault();act(e.target.querySelector("button"),"Pairing…",()=>api("pair",{addr:$("addr").value,code:$("code").value}))};
 (async()=>{let n=0;for(;;){await tick();if(!busy||jobState=="running")await job().catch(err);if(n++%15==0)update().catch(()=>{});await new Promise(r=>setTimeout(r,viewing&&jobState=="running"?700:2000))}})();
 </script></body></html>

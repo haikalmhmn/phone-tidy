@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,6 +20,8 @@ func fake(t *testing.T) string {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	loadList()
+	dial = func(string, string, time.Duration) (net.Conn, error) { c, _ := net.Pipe(); return c, nil }
+	t.Cleanup(func() { dial = net.DialTimeout })
 	return d
 }
 
@@ -75,7 +78,7 @@ func TestQRPairing(t *testing.T) {
 		t.Fatal(a.qrState, a.qrError)
 	}
 	s, err := a.state()
-	if err != nil || len(s.(state).Devices) != 1 || len(s.(state).Found) != 0 {
+	if err != nil || len(s.(state).Devices) != 1 || len(s.(state).Found) != 1 {
 		t.Fatalf("%+v %v", s, err)
 	}
 	a.qrName = "phonetidy-test"
