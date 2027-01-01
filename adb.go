@@ -108,6 +108,20 @@ func shell(serial, cmd string) (string, error) {
 	return adb(30*time.Second, "-s", serial, "shell", cmd)
 }
 
+// query is shell for commands that only read. Old Android now and then reports a failure for a command
+// that worked, so it asks again before giving up.
+func query(serial, cmd string) (out string, err error) {
+	for i := range 3 {
+		if i > 0 {
+			time.Sleep(300 * time.Millisecond)
+		}
+		if out, err = shell(serial, cmd); err == nil || errors.Is(err, errSlow) {
+			break
+		}
+	}
+	return out, err
+}
+
 // pair and connect report failure in their text, sometimes with exit code 0.
 func pair(addr, code string) error {
 	out, err := adb(20*time.Second, "pair", addr, code)
@@ -169,7 +183,7 @@ func prop(serial, name string) string {
 }
 
 func readPhone(serial string) (*Phone, error) {
-	brand, err := shell(serial, "getprop ro.product.manufacturer")
+	brand, err := query(serial, "getprop ro.product.manufacturer")
 	if err != nil {
 		return nil, err
 	}
@@ -209,10 +223,10 @@ func readPhone(serial string) (*Phone, error) {
 		}
 	}
 	list := func(flag string) (map[string]bool, error) {
-		s, err := shell(serial, "pm list packages "+flag+" --user "+user)
+		s, err := query(serial, "pm list packages "+flag+" --user "+user)
 		m := parsePackages(s)
 		if err != nil || len(m) == 0 && flag == "-s" {
-			if s2, err2 := shell(serial, "pm list packages "+flag); err2 == nil {
+			if s2, err2 := query(serial, "pm list packages "+flag); err2 == nil {
 				return parsePackages(s2), nil
 			}
 		}

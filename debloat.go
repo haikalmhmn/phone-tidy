@@ -55,7 +55,7 @@ func saveChange(id string, c Change) error {
 // appState asks the phone again instead of trusting an old list. It returns on, off, removed or absent.
 func appState(serial, user, pkg string) (string, error) {
 	q := func(flag string) (bool, error) {
-		s, err := shell(serial, "pm list packages "+flag+" --user "+user+" "+pkg)
+		s, err := query(serial, "pm list packages "+flag+" --user "+user+" "+pkg)
 		if err != nil {
 			return false, err
 		}
