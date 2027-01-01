@@ -64,10 +64,15 @@ func TestRealPairing(t *testing.T) {
 	}
 	o, _ := adb(10*time.Second, "devices", "-l")
 	t.Log(o)
-	if err := a.known("127.0.0.1:47002"); err != nil {
-		t.Fatal(err)
+	ready := ""
+	for _, d := range parseDevices(o) {
+		if d.State == "device" && validAddr(d.Serial) {
+			ready = d.Serial
+		} else if d.State == "offline" {
+			t.Error("left a dead connection behind")
+		}
 	}
-	if p, err := readPhone("127.0.0.1:47002"); err != nil || len(p.Apps) < 50 {
+	if p, err := readPhone(ready); err != nil || len(p.Apps) < 50 {
 		t.Fatal(err)
 	}
 	sh("service call adb 9 s16 phonetidy-ci s16 secret123456")

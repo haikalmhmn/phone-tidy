@@ -81,10 +81,26 @@ func (a *app) connectAfterPair(pairAddr string) error {
 			}
 		}
 	}
-	if scanPorts(host, func(addr string) bool { return addr != pairAddr && connect(addr) == nil }) {
+	if scanPorts(host, func(addr string) bool { return addr != pairAddr && a.works(addr) }) {
 		return nil
 	}
 	return errText("Pairing worked, but the phone's connection port could not be found. On the phone's main Wireless debugging screen, read “IP address & Port” and type it under “Connect by address”.")
+}
+
+// works connects to a port found by searching. adb also says "connected" to ports that belong to something
+// else, so only a phone that is ready counts.
+func (a *app) works(addr string) bool {
+	if connect(addr) != nil {
+		return false
+	}
+	for range 8 {
+		if a.known(addr) == nil {
+			return true
+		}
+		time.Sleep(400 * time.Millisecond)
+	}
+	adb(5*time.Second, "disconnect", addr)
+	return false
 }
 
 // diagnose writes a report the person can read or send on.
